@@ -1,0 +1,1 @@
+cd ./roll && python ./roll.py data update A
