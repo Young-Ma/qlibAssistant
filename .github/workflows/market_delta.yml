@@ -10,7 +10,7 @@ on:
         default: '1'
         required: true
       end:
-        description: 'End date YYYY-MM-DD (empty for latest)'
+        description: 'Release date YYYY-MM-DD (empty for latest, non-trading dates use the manifest trading day)'
         required: false
 
 permissions:
@@ -62,7 +62,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           START: ${{ matrix.start }}
           END_DATE: ${{ matrix.end }}
-        run: python script/publish_delta.py --start "$START" --end "$END_DATE"
+          START_TAG: ${{ matrix.start_tag }}
+          END_TAG: ${{ matrix.end_tag }}
+        run: >-
+          python script/publish_delta.py --start "$START" --end "$END_DATE"
+          --start-tag "$START_TAG" --end-tag "$END_TAG"
       - uses: actions/upload-artifact@v4
         with:
           name: qlib-from-${{ matrix.start }}

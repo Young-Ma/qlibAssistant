@@ -150,12 +150,55 @@ def test_locked_directory_rolls_back(tmp_path, monkeypatch):
 
 def test_plan_skips_published_pair(monkeypatch):
     monkeypatch.setenv("GITHUB_REPOSITORY", "test/demo")
-    with patch("script.publish_delta.gh", side_effect=[
+    with patch("script.publish_delta.trade_date", side_effect=lambda tag: tag), patch("script.publish_delta.gh", side_effect=[
         "\n".join(reversed(DAYS)), json.dumps({"artifacts": [{"expired": False, "workflow_run": {
             "head_branch": "main", "head_repository_id": 1, "repository_id": 1}}]}),
         json.dumps({"artifacts": []}),
     ]):
-        assert plan(2, DAYS[-1]) == [{"start": DAYS[1], "end": DAYS[2]}]
+        assert plan(2, DAYS[-1]) == [{"start": DAYS[1], "end": DAYS[2],
+                                    "start_tag": DAYS[1], "end_tag": DAYS[2]}]
+
+
+def test_backfill_counts_trading_days(monkeypatch):
+    monkeypatch.setenv("GITHUB_REPOSITORY", "test/demo")
+    tags = [f"2026-12-{n:02}" for n in range(3, 15)]
+    # 连续休市、周末重复发布，以及仅在下一日补发的快照。
+    days = dict(zip(tags, [tags[0]] + [tags[1]] * 3 + [tags[4]] * 4
+                          + ["2026-12-10"] * 3 + [tags[-1]]))
+    def gh(_, endpoint, *args):
+        return "\n".join(tags) if "releases?" in endpoint else '{"artifacts":[]}'
+
+    with patch("script.publish_delta.gh", gh), patch("script.publish_delta.trade_date", days.__getitem__):
+        pairs = plan(3, tags[-1])
+        assert [(p["start"], p["end"]) for p in pairs] == [
+            ("2026-12-04", "2026-12-07"), ("2026-12-07", "2026-12-10"),
+            ("2026-12-10", "2026-12-14")]
+        assert pairs[0]["start_tag"] == "2026-12-04"
+        assert pairs[1]["end_tag"] == pairs[2]["start_tag"] == "2026-12-13"
+        assert plan(1, "2026-12-06")[0]["end"] == "2026-12-04"
+        with pytest.raises(ValueError, match="不同交易日"):
+            plan(2, "2026-12-06")
+
+
+def test_snapshot_uses_manifest_trading_date(tmp_path):
+    from script.publish_delta import snapshot as download
+    data = b"archive"
+    info = {"release_tag": "2026-12-06", "target_trade_date": "2026-12-04",
+            "archive_sha256": "sha256:" + hashlib.sha256(data).hexdigest()}
+
+    def fake_download(*args):
+        folder = Path(args[args.index("--dir") + 1])
+        (folder / "qlib_bin.manifest.json").write_text(json.dumps(info))
+        (folder / "qlib_bin.tar.gz").write_bytes(data)
+
+    with patch("script.publish_delta.gh", fake_download), patch("script.publish_delta.unpack") as unpack:
+        download(tmp_path / "ok", "2026-12-06", "2026-12-04")
+        assert unpack.call_args.args[-1] == "2026-12-04"
+        with pytest.raises(ValueError, match="清单"):
+            download(tmp_path / "wrong", "2026-12-06", "2026-12-06")
+        info["archive_sha256"] = "sha256:" + "0" * 64
+        with pytest.raises(ValueError, match="SHA256"):
+            download(tmp_path / "bad", "2026-12-06", "2026-12-04")
 
 
 def test_calendar_blank_lines(tmp_path):
