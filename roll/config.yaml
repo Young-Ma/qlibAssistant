@@ -4,6 +4,7 @@
 uri_folder: "~/.qlibAssistant/mlruns/"
 analysis_folder: "~/.qlibAssistant/analysis/"
 provider_uri: "~/.qlib/qlib_data/cn_data/"
+delta_repo: "Young-Ma/qlibAssistant"  # 生成逐交易日差分的 GitHub 仓库
 
 # 实验命名配置
 pfx_name: p

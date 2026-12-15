@@ -249,23 +249,8 @@ def get_local_data_date(provider_uri):
         return ""
 
     try:
-        with open(calendar_path, 'rb') as f:
-            f.seek(0, 2)  # 移动到文件末尾
-            file_size = f.tell()
-            if file_size == 0:
-                return ""
-
-            # 从倒数第二个字节开始向前找换行符（避开文件末尾可能的换行）
-            pos = file_size - 2
-            while pos > 0:
-                f.seek(pos)
-                if f.read(1) == b'\n':
-                    break
-                pos -= 1
-
-            # 读取最后一行
-            last_line = f.readline().decode('utf-8', errors='ignore')
-            return last_line.strip()
+        lines = calendar_path.read_text(encoding="utf-8-sig").splitlines()
+        return next((line.strip() for line in reversed(lines) if line.strip()), "")
     except Exception as e:
         logger.error(f"读取本地数据日期失败: {e}")
         return ""

@@ -11,7 +11,7 @@
 - **`config.yaml`**: 定义全局路径（`uri_folder`, `provider_uri`）、实验命名规范及默认训练参数。
 
 ### 1.2 数据管理层 (Data & Utils)
-- **`datacli.py`**: 封装数据更新逻辑。通过 `akshare` 校验本地与远程交易日差异。
+- **`datacli.py`**: 比较上游发布清单与本地行情日期。首次安装使用整包，后续通过 GitHub Actions 逐交易日下载差分。`market_delta.py` 由生成端和客户端共用。
 - **`utils.py`**: 提供跨平台兼容性工具。
   - **关键工具**: `fix_mlflow_paths` 用于修复因环境迁移（如 Windows/Linux 切换）导致的 MLflow 配置文件中 `artifact_location` 路径失效问题。
   - **标准化**: 统一 A 股代码前缀（SH/SZ/BJ）。

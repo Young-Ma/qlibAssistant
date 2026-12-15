@@ -126,6 +126,15 @@ pip install -r requirements.txt
 cd ./roll && python ./roll.py data update
 ```
 
+#### 逐交易日更新
+
+从仓库根目录运行 `python roll/roll.py data update`。首次安装下载完整快照，优先复用 SHA256 匹配的 `~/tmp/qlib_bin.tar.gz`。已有行情时先查询上游发布清单，日期相同或领先就跳过下载。落后时按交易日依次获取差分，每天独立校验并安装，中断后从最后成功的日期继续。
+
+- 在 GitHub 默认分支 `main` 启用 **Qlib market delta** 工作流。每天北京时间 19:35 和次日 01:35 检查最近三个交易日，跳过仍有效的差分。首次可手动运行，`days` 填 1 到 20，`end` 留空表示截至最新发布日。工作流按相邻发布日下载上游整包，校验、生成并重建验证，差分以 Actions Artifact 保留 30 天。若使用自己的仓库，修改 `roll/config.yaml` 中的 `delta_repo`。
+- 本地下载差分需要 GitHub Actions 读取权限。可使用 `gh auth login` 或设置 `GH_TOKEN`、`GITHUB_TOKEN` 之一。不要把凭证写进配置。代理选项 A 至 E 只用于上游清单和整包，差分直连 GitHub API。
+- 差分缺失、基线不匹配或校验失败时停止，不自动下载整包。可在 Actions 回补缺失日期，或显式执行 `python roll/roll.py data update --full=True` 重建。整包使用上游同一发布版本的清单和归档，不包含另行发布的修正附件。
+- 更新时需要额外空间重建一份快照。请先停止使用行情的任务，避免 Windows 文件锁或读取到切换中的目录。`calendars`、`features` 和 `instruments` 按上游快照整体替换，自定义文件请保存在其他目录。
+
 **第二步：模型训练**
 
 ```bash

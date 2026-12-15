@@ -1,0 +1,72 @@
+name: Qlib market delta
+
+on:
+  schedule:
+    - cron: '35 11,17 * * *'
+  workflow_dispatch:
+    inputs:
+      days:
+        description: 'Backfill trading days (1-20)'
+        default: '1'
+        required: true
+      end:
+        description: 'End date YYYY-MM-DD (empty for latest)'
+        required: false
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: market-delta
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      pairs: ${{ steps.plan.outputs.pairs }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DAYS: ${{ inputs.days || '3' }}
+          END_DATE: ${{ inputs.end }}
+        run: python script/publish_delta.py --days "$DAYS" --end "$END_DATE" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.pairs != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.pairs) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build and verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+          START: ${{ matrix.start }}
+          END_DATE: ${{ matrix.end }}
+        run: python script/publish_delta.py --start "$START" --end "$END_DATE"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qlib-from-${{ matrix.start }}
+          path: qlib-v1.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
