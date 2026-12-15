@@ -2,6 +2,8 @@
 # -*- coding: utf-8 -*-
 
 import os
+import sys
+from pathlib import Path
 import yaml
 import fire
 from loguru import logger
@@ -14,9 +16,9 @@ from traincli import TrainCLI
 from modelcli import ModelCLI
 
 class RollingTrader:
-    def __init__(self, config_path: str = "./config.yaml", **kwargs):
+    def __init__(self, config_path: str = str(Path(__file__).resolve().with_name("config.yaml")), **kwargs):
         # 1. 初始化基础参数
-        self.config_path = config_path
+        self.config_path = Path(config_path).expanduser()
         self.params: Dict[str, Any] = {
             "region": "cn",
             "predict_dates": None,
@@ -40,9 +42,6 @@ class RollingTrader:
         self._train = None
         self._model = None
 
-        # 6. 环境修复
-        fix_mlflow_paths(self.params.get("mlruns_dir"))
-
     @property
     def train(self) -> TrainCLI:
         """
@@ -51,6 +50,7 @@ class RollingTrader:
         从而推迟 qlib.init 的执行时间。
         """
         if self._train is None:
+            fix_mlflow_paths(self.params.get("uri_folder"))
             self._train = TrainCLI(**self.params)
         return self._train
 
@@ -62,6 +62,7 @@ class RollingTrader:
         避免纯 data 场景下提前初始化 qlib。
         """
         if self._model is None:
+            fix_mlflow_paths(self.params.get("uri_folder"))
             self._model = ModelCLI(**self.params)
         return self._model
 
@@ -102,4 +103,7 @@ class RollingTrader:
         print("=======================================\n")
 
 if __name__ == "__main__":
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="backslashreplace")
     fire.Fire(RollingTrader)

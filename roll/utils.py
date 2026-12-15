@@ -5,10 +5,12 @@ import subprocess
 import hashlib
 from typing import Optional, Tuple, List, Union
 from pathlib import Path
+from urllib.parse import unquote
 from datetime import datetime
 from dateutil.relativedelta import relativedelta
 
 # 第三方库
+import yaml
 import requests
 from bs4 import BeautifulSoup
 import akshare as ak
@@ -21,10 +23,8 @@ import locale
 DEFAULT_ENCODING = "utf-8"
 DEFAULT_TIMEOUT = (10, 30)  # (连接超时, 读取超时)
 GITHUB_ASSETS_PATTERN = re.compile(r"expanded_assets")
-# MLflow 路径修复正则：使用命名组提高可读性
-MLFLOW_PATH_PATTERN = re.compile(
-    r"^(?P<key>artifact_(location|uri)):\s+file:///home/[^/]+/(?P<suffix>.*)"
-)
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+BACKUP_DIR = PROJECT_ROOT / "model_pkl"
 
 def check_match(str_a: str, pattern: str) -> bool:
     """检查字符串是否匹配正则"""
@@ -131,11 +131,9 @@ def get_real_github_hash(repo_url: str, target_filename: str) -> Optional[str]:
 
 def append_to_file(file_path: Union[str, Path], content: str, mmode: str = 'a'):
     """追加内容到文件"""
-    try:
-        with open(file_path, mode=mmode, encoding=DEFAULT_ENCODING) as f:
-            f.write(content)
-    except Exception as e:
-        logger.error(f"文件追加失败: {e}")
+    with Path(file_path).expanduser().open(mmode, encoding=DEFAULT_ENCODING) as f:
+        f.write(content)
+
 
 def process_stock_code_v2(code: str) -> str:
     """标准化股票代码（带市场前缀）"""
@@ -272,43 +270,39 @@ def get_local_data_date(provider_uri):
         logger.error(f"读取本地数据日期失败: {e}")
         return ""
 
-def fix_mlflow_paths(mlruns_dir: Optional[str] = None):
-    """精准修复 MLflow 配置文件中的用户路径"""
-    # 使用 as_posix() 确保在 Windows 下也是正斜杠，避免正则替换时的 \U 转义错误
-    current_home = Path.home().as_posix()
-    # MLflow URI 在 Windows 上通常使用 file:///C:/... 格式（3个斜杠）
-    current_prefix = f"file:///{current_home.lstrip('/')}"
-
-    if mlruns_dir is None:
-        mlruns_dir = Path.home() / ".qlibAssistant" / "mlruns"
-
-    base_path = Path(mlruns_dir).expanduser().resolve()
-    if not base_path.exists():
-        logger.warning(f"目录不存在: {base_path}")
-        return
-
-    logger.info(f"正在修复 MLflow 路径前缀为: {current_prefix}")
-
-    fix_count = 0
-    for root, _, files in os.walk(base_path):
-        if "meta.yaml" in files:
-            yaml_path = Path(root) / "meta.yaml"
-            try:
-                content = yaml_path.read_text(encoding=DEFAULT_ENCODING)
-                # 使用命名分组替换
-                new_content, count = MLFLOW_PATH_PATTERN.subn(
-                    rf"\g<key>: {current_prefix}/\g<suffix>", content
-                )
-                if count > 0:
-                    yaml_path.write_text(new_content, encoding=DEFAULT_ENCODING)
-                    fix_count += count
-            except Exception as e:
-                logger.error(f"修复失败 {yaml_path}: {e}")
-
-    logger.info(f"路径修复完成，共修改 {fix_count} 处。")
+def fix_mlflow_paths(mlruns_dir: Optional[str] = None) -> None:
+    """仅迁移 FileStore 默认布局下的本地 artifact，不改远程或外置存储。"""
+    root = Path(mlruns_dir or "~/.qlibAssistant/mlruns").expanduser().resolve()
+    for pattern, key in (("*/meta.yaml", "artifact_location"),
+                         ("*/*/meta.yaml", "artifact_uri")):
+        for meta in root.glob(pattern):
+            relative = meta.parent.relative_to(root)
+            if relative.parts[0].startswith("."):
+                continue
+            if key == "artifact_uri":
+                relative /= "artifacts"
+            info = yaml.safe_load(meta.read_text(encoding=DEFAULT_ENCODING))
+            uri = info.get(key) if isinstance(info, dict) else None
+            if not isinstance(uri, str) or not uri.startswith("file:"):
+                continue
+            old = unquote(uri).replace("\\", "/").rstrip("/")
+            if not old.endswith("/" + relative.as_posix()):
+                continue
+            # 外置 artifact 根目录可能恰好也以实验 ID 结尾，须保留其配置。
+            old_root = old[:-(len(relative.as_posix()) + 1)]
+            if old_root.rsplit("/", 1)[-1] not in {"mlruns", root.name}:
+                continue
+            target = (root / relative).as_uri()
+            if uri.rstrip("/") == target:
+                continue
+            info[key] = target
+            temp = meta.with_suffix(".yaml.tmp")
+            temp.write_text(yaml.safe_dump(info, allow_unicode=True, sort_keys=False),
+                            encoding=DEFAULT_ENCODING)
+            temp.replace(meta)
 
 
-def get_mlruns_dates(backup_dir="../model_pkl"):
+def get_mlruns_dates(backup_dir=BACKUP_DIR):
     """从 model_pkl 目录解析 mlruns_YYYY-MM-DD 格式的日期列表"""
     backup_path = Path(backup_dir).resolve()
     if not backup_path.exists():

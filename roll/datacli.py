@@ -6,7 +6,6 @@ import shutil
 import time
 from loguru import logger
 from utils import (
-    run_command,
     get_latest_trade_date_ak,
     get_local_data_date
 )

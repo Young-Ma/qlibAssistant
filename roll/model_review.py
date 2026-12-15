@@ -1,11 +1,12 @@
 import re
+import tempfile
 from pathlib import Path
 from typing import Dict, TYPE_CHECKING
 
 import pandas as pd
 from loguru import logger
 from pprint import pprint
-from utils import append_to_file, TradeDate
+from utils import PROJECT_ROOT, append_to_file, TradeDate
 
 if TYPE_CHECKING:
     from modelcli import ModelCLI
@@ -155,7 +156,7 @@ class ModelReviewHelper:
                     else:
                         df_filter_ret = df.iloc[:, :kmid_idx]
                 else:
-                    print(f"⚠️ {name} 中不存在 'KMID' 列，未做裁剪。")
+                    print(f"警告: {name} 中不存在 'KMID' 列，未做裁剪。")
 
         next1_date_original_data = self.cli.get_orignal_data(
             dates={"start": next1_date, "end": next1_date}
@@ -178,7 +179,7 @@ class ModelReviewHelper:
 
     # ---------- 最终结果落盘 ----------
     def save_review_result(self):
-        review_dir = Path("../review_csv")
+        review_dir = PROJECT_ROOT / "review_csv"
         review_dir.mkdir(parents=True, exist_ok=True)
         for name, df in self.review_result_df.items():
             df.to_csv(review_dir / f"{name}_ret.csv", index=True)
@@ -187,9 +188,9 @@ class ModelReviewHelper:
 
     def _get_review_subdirs(self) -> list[Path] | None:
         """获取复盘用的子目录列表，按日期倒序。目录不存在时返回 None。"""
-        base_dir = Path("../qlib_score_csv")
+        base_dir = PROJECT_ROOT / "qlib_score_csv"
         if not base_dir.exists() or not base_dir.is_dir():
-            print(f"⚠️ 目录不存在: {base_dir.resolve()}")
+            print(f"警告: 目录不存在: {base_dir.resolve()}")
             return None
 
         subdirs = [d for d in base_dir.iterdir() if d.is_dir()]
@@ -214,11 +215,12 @@ class ModelReviewHelper:
             self._review_subdir(subdir)
 
         print(self.review_result_string)
-        append_to_file("/tmp/review_result.md", self.review_result_string, mmode="w")
-        logger.info("review result saved to /tmp/review_result.md")
+        report = Path(tempfile.gettempdir()) / "review_result.md"
+        append_to_file(report, self.review_result_string, mmode="w")
+        logger.info(f"review result saved to {report}")
 
         self.save_review_result()
-        logger.info("review result saved to ../review_csv")
+        logger.info(f"review result saved to {PROJECT_ROOT / 'review_csv'}")
 
         pprint(self.review_result_df)
         pprint(self.review_result_df_filter)
@@ -328,7 +330,7 @@ class ModelReviewHelper:
 
 
     def save_backtest_result(self):
-        backtest_dir = Path("../backtest_csv")
+        backtest_dir = PROJECT_ROOT / "backtest_csv"
         backtest_dir.mkdir(parents=True, exist_ok=True)
         for name, df in self.backtest_result_df.items():
             df.to_csv(backtest_dir / f"{name}_ret.csv", index=True)
@@ -364,4 +366,4 @@ class ModelReviewHelper:
         pprint(self.backtest_result_df_filter)
 
         self.save_backtest_result()
-        logger.info("backtest result saved to ../backtest_csv")
+        logger.info(f"backtest result saved to {PROJECT_ROOT / 'backtest_csv'}")

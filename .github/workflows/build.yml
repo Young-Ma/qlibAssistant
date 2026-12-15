@@ -9,8 +9,12 @@ on:
 
 jobs:
   sonarqube:
-    name: SonarQube
-    runs-on: ubuntu-latest
+    name: Tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -27,17 +31,18 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install pytest pytest-cov
-          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+          python -m pip install -r requirements.txt
 
       # 3. 运行 pytest 并生成 coverage.xml 报告
       - name: Run tests with pytest
         run: |
           # --cov=. 表示计算当前目录下所有代码的覆盖率
           # --cov-report=xml 必须生成 XML 格式，Sonar 才能识别
-          pytest --cov=. --cov-report=xml
+          python -m pytest --cov=. --cov-report=xml
 
       # 4. 执行扫描并将报告路径传给 Sonar
       - name: SonarQube Scan
+        if: runner.os == 'Linux'
         uses: SonarSource/sonarqube-scan-action@0303d6b62e310685c0e34d0b9cde218036885c4d
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}

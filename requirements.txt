@@ -4,6 +4,8 @@ pandas
 numpy
 pyqlib
 xgboost
+lightgbm
+matplotlib
 catboost
 
 # 命令行工具与进度条

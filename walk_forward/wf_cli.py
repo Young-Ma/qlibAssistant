@@ -1,5 +1,6 @@
 import os
 import fire
+import sys
 from loguru import logger
 from pathlib import Path
 from typing import Dict, Any, List
@@ -11,11 +12,14 @@ from .core.state import WFStateManager
 from .core.task_builder import WFTaskBuilder
 from .core.train import run_train_process
 
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+
+
 class WalkForwardCLI:
-    def __init__(self, config_path: str = "./walk_forward_config.yaml"):
-        self.config = load_wf_config(config_path)
+    def __init__(self, config_path: str = str(PROJECT_ROOT / "walk_forward_config.yaml")):
+        self.config = load_wf_config(str(Path(config_path).expanduser()))
         self.calendar = WFCalendar(self.config.provider_uri)
-        self.state_manager = WFStateManager("./wf_state.json", self.config.mlruns_uri)
+        self.state_manager = WFStateManager(str(PROJECT_ROOT / "wf_state.json"), self.config.mlruns_uri)
         
         # 定义 qlib_config 模板
         self.qlib_config = {
@@ -25,7 +29,7 @@ class WalkForwardCLI:
                 "class": "MLflowExpManager",
                 "module_path": "qlib.workflow.expm",
                 "kwargs": {
-                    "uri": "file:" + str(Path(self.config.mlruns_uri).expanduser()),
+                    "uri": Path(self.config.mlruns_uri).expanduser().resolve().as_uri(),
                     "default_exp_name": "WF_Experiment"
                 }
             }
@@ -48,7 +52,7 @@ class WalkForwardCLI:
             print("暂无训练记录。")
 
         # 2. 自动寻找预测文件
-        output_dir = Path("./walk_forward_output")
+        output_dir = PROJECT_ROOT / "walk_forward_output"
         pred_files = list(output_dir.glob("wf_predictions_*.csv"))
         if not pred_files:
             print("\n未找到预测结果文件，请先运行 run 命令。")
@@ -134,7 +138,7 @@ class WalkForwardCLI:
         
         plt.tight_layout()
         
-        output_dir = Path("./walk_forward_output")
+        output_dir = PROJECT_ROOT / "walk_forward_output"
         output_dir.mkdir(parents=True, exist_ok=True)
         plot_name = pred_filename.replace('.csv', '.png').replace('wf_predictions', 'wf_analysis')
         plot_path = output_dir / plot_name
@@ -171,7 +175,7 @@ class WalkForwardCLI:
             # --- 阶段 A: 训练 ---
             event = next((e for e in self.state_manager.history if e["retrain_date"] == ti), None)
             
-            if not event:
+            if not event or any(t.name not in event["tasks"] for t in self.config.tasks):
                 logger.info(f"点 {ti} 未训练，开始派发任务...")
                 ti_rids = {}
                 for task_cfg in self.config.tasks:
@@ -208,9 +212,9 @@ class WalkForwardCLI:
                             ti_rids[task_cfg.name] = latest_rid
                             logger.info(f"成功记录 RID: {latest_rid}")
                         else:
-                            logger.error(f"无法获取新生成的 RID")
+                            raise RuntimeError(f"{task_cfg.name} 无法获取新生成的 RID")
                     else:
-                        logger.error(f"任务 {task_cfg.name} 训练失败！")
+                        raise RuntimeError(f"任务 {task_cfg.name} 训练失败！")
                 
                 if ti_rids:
                     self.state_manager.save_retrain_event(ti, ti_rids)
@@ -251,7 +255,7 @@ class WalkForwardCLI:
         # 4. 汇总结果
         if all_predictions:
             final_df = pd.concat(all_predictions).sort_index()
-            output_dir = Path("./walk_forward_output")
+            output_dir = PROJECT_ROOT / "walk_forward_output"
             output_dir.mkdir(parents=True, exist_ok=True)
             output_file = output_dir / f"wf_predictions_{start_date}_{end_date}.csv"
             final_df.to_csv(output_file)
@@ -260,4 +264,7 @@ class WalkForwardCLI:
             logger.warning("未生成任何预测结果。")
 
 if __name__ == "__main__":
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="backslashreplace")
     fire.Fire(WalkForwardCLI)

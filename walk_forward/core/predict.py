@@ -71,9 +71,7 @@ def run_predict_process(task: Dict[str, Any], exp_name: str, rid: str,
             with open(temp_path, 'rb') as f:
                 result = pickle.load(f)
             return result
-        else:
-            logger.warning(f"⚠️ 推理子进程失败，退出码: {p.exitcode}")
-            return pd.Series()
+        raise RuntimeError(f"{exp_name} 推理子进程失败，退出码: {p.exitcode}")
     finally:
         # 清理临时文件
         if os.path.exists(temp_path):

@@ -59,7 +59,7 @@ class ModelCLI:
         uri_folder = self.kwargs.get("uri_folder")
         provider_uri = self.kwargs.get("provider_uri")
         exp_manager = C["exp_manager"]
-        exp_manager["kwargs"]["uri"] = "file:" + str(Path(uri_folder).expanduser())
+        exp_manager["kwargs"]["uri"] = Path(uri_folder).expanduser().resolve().as_uri()
         logger.info(f"Experiment uri: {exp_manager['kwargs']['uri']}")
         qlib.init(provider_uri=provider_uri, region=region, exp_manager=exp_manager)
 
@@ -385,8 +385,8 @@ class ModelCLI:
 
     def compress_mlruns(self):
         """调用独立的备份助手进行压缩"""
-        _compress_mlruns(self.kwargs["provider_uri"])
+        _compress_mlruns(self.kwargs["provider_uri"], self.kwargs["uri_folder"])
 
     def decompress_mlruns(self):
         """调用独立的备份助手进行解压"""
-        _decompress_mlruns()
+        _decompress_mlruns(self.kwargs["uri_folder"])

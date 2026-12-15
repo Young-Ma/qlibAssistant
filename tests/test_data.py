@@ -46,20 +46,27 @@ def test_need_update_logic(mock_kwargs):
          patch("datacli.get_local_data_date", return_value="2024-01-01"):
         assert cli.need_update() is True
 
-@patch("datacli.run_command")
-def test_update_command_generation(mock_run, mock_kwargs):
-    """验证 update 方法是否正确生成了带代理的 wget 命令"""
-    cli = DataCLI(region="cn", **mock_kwargs)
+@patch("datacli.requests.get")
+def test_update_download(mock_get, tmp_path, monkeypatch):
+    import io
+    import tarfile
 
-    with patch.object(cli, 'need_update', return_value=True), \
-         patch.object(cli, 'status'):
-
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    payload = io.BytesIO()
+    with tarfile.open(fileobj=payload, mode="w:gz") as archive:
+        member = tarfile.TarInfo("qlib_bin/calendars/day.txt")
+        data = b"2024-01-02"
+        member.size = len(data)
+        archive.addfile(member, io.BytesIO(data))
+    response = mock_get.return_value.__enter__.return_value
+    response.iter_content.return_value = [payload.getvalue()]
+    target = tmp_path / "行情 数据"
+    cli = DataCLI(region="cn", provider_uri=str(target))
+    with patch.object(cli, "need_update", return_value=True):
         cli.update(proxy="B")
+    assert mock_get.call_args.args[0].startswith("https://hk.gh-proxy.org/")
+    assert (target / "calendars/day.txt").read_bytes() == data
 
-        # 验证命令调用
-        calls = [call[0][0] for call in mock_run.call_args_list]
-        assert any("https://hk.gh-proxy.org/" in cmd for cmd in calls)
-        assert any("wget" in cmd for cmd in calls)
 
 @patch("datacli.get_local_data_date")
 def test_status_logging(mock_get_local, mock_kwargs, caplog_loguru):

@@ -1,7 +1,7 @@
 """
 通过 DoltHub HTTP SQL API 双向同步 CSV（云端 ↔ 本地）。
 
-- **pull** = 云端 → 本地（``pull_*`` 六表快捷命令默认写入 ``/tmp/<表名>.csv``；亦可用通用 ``pull_table_to_csv``）
+- **pull** = 云端 → 本地（``pull_*`` 六表快捷命令默认写入 ``系统临时目录/<表名>.csv``；亦可用通用 ``pull_table_to_csv``）
 - **push** = 本地 → 云端（``push`` / ``push_*``；合并 ``backtest_csv`` / ``review_csv`` / ``qlib_score_csv`` 用 ``push_backtest_*`` / ``push_review_*`` / ``push_qlib_score_*``；**qlib_score 目录合并上传时默认不提交 ``name`` 列**；backtest 文件名**开头数字**为 ``top_k``）
 - 读（云端 → 本地）: pull（分页 SELECT）
 - 写（本地 → 云端）: push（Write API：临时分支 DELETE + INSERT，再空 POST merge 回 main；DoltHub 写 API **不支持** ``SET NAMES``/多语句；``merge_message`` 仅打印到终端；默认按云端 DESCRIBE 列对齐，本地多出的列不提交）
@@ -1124,8 +1124,8 @@ def pull_table_to_csv(
 
 
 def _cli_pull_table_to_tmp_csv(table: str, path: str | None = None) -> None:
-    """CLI 用：整表分页导出为 CSV；默认 ``/tmp/<table>.csv``。"""
-    out_path = path or os.path.join("/tmp", f"{table}.csv")
+    """CLI 用：整表分页导出为 CSV；默认 ``系统临时目录/<table>.csv``。"""
+    out_path = path or str(Path(tempfile.gettempdir()) / f"{table}.csv")
     if not TOKEN:
         print("ℹ️  未设置 DOLT_TOKEN：公开库可读；私有库请设置 DOLT_TOKEN\n")
     try:
@@ -1310,12 +1310,12 @@ class DoltHubCLI:
         self.pull_review_ret()
         self.pull_review_filter_ret()
 
-    # ----- 六张表：云端 → 本地（默认 /tmp/<表名>.csv）-----
+    # ----- 六张表：云端 → 本地（默认 系统临时目录/<表名>.csv）-----
     def pull_qlib_score_ret(self, path: str | None = None) -> None:
         """
         云端 → 本地：导出 ``qlib_score_ret`` 为 CSV。
 
-        :param path: 输出路径，默认 ``/tmp/qlib_score_ret.csv``
+        :param path: 输出路径，默认 ``系统临时目录/qlib_score_ret.csv``
         """
         _cli_pull_table_to_tmp_csv("qlib_score_ret", path)
 
@@ -1323,7 +1323,7 @@ class DoltHubCLI:
         """
         云端 → 本地：导出 ``qlib_score_filter_ret`` 为 CSV。
 
-        :param path: 输出路径，默认 ``/tmp/qlib_score_filter_ret.csv``
+        :param path: 输出路径，默认 ``系统临时目录/qlib_score_filter_ret.csv``
         """
         _cli_pull_table_to_tmp_csv("qlib_score_filter_ret", path)
 
@@ -1331,7 +1331,7 @@ class DoltHubCLI:
         """
         云端 → 本地：导出 ``backtest_ret`` 为 CSV。
 
-        :param path: 输出路径，默认 ``/tmp/backtest_ret.csv``
+        :param path: 输出路径，默认 ``系统临时目录/backtest_ret.csv``
         """
         _cli_pull_table_to_tmp_csv("backtest_ret", path)
 
@@ -1339,7 +1339,7 @@ class DoltHubCLI:
         """
         云端 → 本地：导出 ``backtest_filter_ret`` 为 CSV。
 
-        :param path: 输出路径，默认 ``/tmp/backtest_filter_ret.csv``
+        :param path: 输出路径，默认 ``系统临时目录/backtest_filter_ret.csv``
         """
         _cli_pull_table_to_tmp_csv("backtest_filter_ret", path)
 
@@ -1347,7 +1347,7 @@ class DoltHubCLI:
         """
         云端 → 本地：导出 ``review_ret`` 为 CSV。
 
-        :param path: 输出路径，默认 ``/tmp/review_ret.csv``
+        :param path: 输出路径，默认 ``系统临时目录/review_ret.csv``
         """
         _cli_pull_table_to_tmp_csv("review_ret", path)
 
@@ -1355,7 +1355,7 @@ class DoltHubCLI:
         """
         云端 → 本地：导出 ``review_filter_ret`` 为 CSV。
 
-        :param path: 输出路径，默认 ``/tmp/review_filter_ret.csv``
+        :param path: 输出路径，默认 ``系统临时目录/review_filter_ret.csv``
         """
         _cli_pull_table_to_tmp_csv("review_filter_ret", path)
 

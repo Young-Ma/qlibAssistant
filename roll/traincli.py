@@ -35,7 +35,7 @@ def _train_worker(task, exp_name, region=REG_CN, **kwargs):
         uri_folder = kwargs["uri_folder"]
         provider_uri = kwargs["provider_uri"]
         exp_manager = C["exp_manager"]
-        exp_manager["kwargs"]["uri"] = "file:" + str(Path(uri_folder).expanduser())
+        exp_manager["kwargs"]["uri"] = Path(uri_folder).expanduser().resolve().as_uri()
         logger.info(f"Experiment uri: {exp_manager['kwargs']['uri']}")
         qlib.init(provider_uri=provider_uri, region=region, exp_manager=exp_manager)
 
@@ -114,7 +114,7 @@ class TrainCLI:
         self.step = step
         self.kwargs = kwargs
         exp_manager = C["exp_manager"]
-        exp_manager["kwargs"]["uri"] = "file:" + str(Path(uri_folder).expanduser())
+        exp_manager["kwargs"]["uri"] = Path(uri_folder).expanduser().resolve().as_uri()
         logger.info(f"Experiment uri: {exp_manager['kwargs']['uri']}")
         self.qlib_config = dict(provider_uri=provider_uri, region=region, exp_manager=exp_manager)
         qlib.init(**self.qlib_config)
@@ -195,7 +195,8 @@ class TrainCLI:
                 logger.info(f"Skipping training for segment {train_time_seg} as it already exists in the experiment.")
                 continue
 
-            run_train_blocking(task, exp_name, self.region, **self.kwargs)
+            if not run_train_blocking(task, exp_name, self.region, **self.kwargs):
+                raise RuntimeError(f"训练失败: {exp_name}, {train_time_seg}")
             gc.collect()
 
     def start_custom(self):

@@ -8,7 +8,7 @@ class WFStateManager:
     """管理重训历史记录并校验模型文件的完整性"""
     
     def __init__(self, state_file: str, mlruns_uri: str):
-        self.state_file = Path(state_file).resolve()
+        self.state_file = Path(state_file).expanduser().resolve()
         self.mlruns_dir = Path(mlruns_uri).expanduser().resolve()
         self.history = self._load_history()
 
@@ -32,13 +32,19 @@ class WFStateManager:
             "tasks": tasks_status,
             "timestamp": os.path.getmtime(self.state_file) if self.state_file.exists() else None
         }
+        self.history = [e for e in self.history if e["retrain_date"] != date_str]
         self.history.append(event)
         # 按日期排序
         self.history.sort(key=lambda x: x["retrain_date"])
         
-        with open(self.state_file, "w", encoding="utf-8") as f:
-            json.dump(self.history, f, indent=2, ensure_ascii=False)
+        self._save_history()
         logger.info(f"已记录重训事件: {date_str}")
+
+    def _save_history(self) -> None:
+        self.state_file.parent.mkdir(parents=True, exist_ok=True)
+        temp = self.state_file.with_suffix(".json.tmp")
+        temp.write_text(json.dumps(self.history, indent=2, ensure_ascii=False), encoding="utf-8")
+        temp.replace(self.state_file)
 
     def get_last_retrain_date(self) -> str:
         if not self.history:
@@ -54,6 +60,11 @@ class WFStateManager:
             return True
             
         logger.info("正在执行状态一致性检查...")
+        if not self.mlruns_dir.is_dir():
+            # 挂载点可能暂时不可用。重训成功之前保留原始状态文件。
+            logger.warning(f"模型目录不存在，将重新训练: {self.mlruns_dir}")
+            self.history = []
+            return False
         all_ok = True
         valid_history = []
         
@@ -84,7 +95,6 @@ class WFStateManager:
         if not all_ok:
             logger.warning("发现损坏的历史记录，已清理无效条目。")
             self.history = valid_history
-            with open(self.state_file, "w", encoding="utf-8") as f:
-                json.dump(self.history, f, indent=2, ensure_ascii=False)
+            self._save_history()
                 
         return all_ok
